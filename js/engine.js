@@ -1,5 +1,5 @@
 // The rules of the game. Runs only on whichever browser is hosting.
-import { newPrompt, promptInfo, promptSize, check, suggest, LEVELS } from './prompts.js';
+import { newPrompt, promptInfo, promptSize, check, suggest, LEVELS, TOPICS } from './prompts.js';
 
 export const MAX_PLAYERS = 10;
 export const PEARL = 400;            // depth points for an extra heart
@@ -9,10 +9,11 @@ const READ_MS = 4200, BOOM_MS = 5200;
 const BOTS = ['Abacus', 'Cosine', 'Digit', 'Euclaw', 'Fin-ite', 'Gillbert', 'Nautilog', 'Squid Pro', 'Tangent Tuna'];
 
 export const cleanName = (s) => String(s ?? '').replace(/[\p{C}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14) || 'Guest';
-export const defaults = { level: 'medium', hearts: 2, pace: 'normal', public: false };
+export const defaults = { topic: 'both', level: 'medium', hearts: 2, pace: 'normal', public: false };
 
 export function cleanSettings(s, base = defaults) {
   const o = { ...base };
+  if (s && Object.hasOwn(TOPICS, s.topic)) o.topic = s.topic;
   if (s && LEVELS[s.level]) o.level = s.level;
   if (s && [1, 2, 3, 4, 5].includes(s.hearts)) o.hearts = s.hearts;
   if (s && PACES[s.pace]) o.pace = s.pace;
@@ -109,7 +110,7 @@ export class Game {
   newRound(now, drained = false) {
     const S = this.S;
     S.phase = 'read'; S.round++; S.used = []; S.drained = drained; S.turnNo++;
-    S.prompt = newPrompt(S.settings.level, S.recent, this.rng);
+    S.prompt = newPrompt(S.settings.level, S.recent, this.rng, S.settings.topic);
     S.recent = [...S.recent, S.prompt.id].slice(-8);
     this.phaseEnd = now + READ_MS; this.bot = null;
   }

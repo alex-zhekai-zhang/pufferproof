@@ -2,6 +2,7 @@
 // over the wire as { id, p } and each browser rebuilds the text and checker from it.
 import { parse, pretty } from './expr.js';
 import LISTS from './lists.js';
+import POP from './pop.js';
 
 const isInt = Number.isInteger;
 
@@ -11,7 +12,7 @@ const no = (why) => ({ why });
 const shuffled = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 export const PROMPTS = {};
-const add = (id, def) => { PROMPTS[id] = { ...def, id, slow: def.slow || 1, make: def.make || (() => []) }; };
+const add = (id, def) => { PROMPTS[id] = { ...def, id, topic: def.topic || 'math', slow: def.slow || 1, make: def.make || (() => []) }; };
 
 /* ---------- matching names ----------
    In order: exact, ignoring filler words; typos; sounds-alike; then partial names.
@@ -27,7 +28,7 @@ const KIND = new Set('theorem thm theorm lemma conjecture hypothesi inequality p
 const FUZZY = [...GENERIC].filter((g) => g.length > 6);
 const generic = (w) => GENERIC.has(w) || (w.length > 5 && FUZZY.some((g) => g[0] === w[0] && dist(w, g, w.length > 7 ? 2 : 1) <= (w.length > 7 ? 2 : 1)));
 const core = (ws) => { const c = ws.filter((w) => !generic(w)); if (c.length) return c; const k = ws.filter((w) => !KIND.has(w)); return k.length ? k : ws; };
-const sound = (s) => s.replace(/sch|tsch|tch|sh|ch|cz/g, 'S').replace(/ph|v|w/g, 'f').replace(/ck|c|q|kh|x/g, 'k').replace(/z/g, 's').replace(/dg|j/g, 'g').replace(/th|dt|d/g, 't').replace(/oe|oo|ou|u/g, 'o').replace(/ei|ie|ey|ee|ai|ea|y|i/g, 'e').replace(/h/g, '').replace(/S/g, 's').replace(/(.)\1+/g, '$1');
+const sound = (s) => s.replace(/sch|tsch|tch|sh|ch|cz/g, 'S').replace(/ph|v|w/g, 'f').replace(/ck|c|q|kh|x/g, 'k').replace(/z/g, 's').replace(/dg|j/g, 'g').replace(/th|dt|d/g, 't').replace(/au|aw|oe|oo|ou|u/g, 'o').replace(/ei|ie|ey|ee|ai|ea|y|i/g, 'e').replace(/h/g, '').replace(/S/g, 's').replace(/(.)\1+/g, '$1');
 // Edit distance where swapping two neighbouring letters counts once. Stops past k.
 function dist(a, b, k) {
   if (Math.abs(a.length - b.length) > k) return k + 1;
@@ -48,28 +49,42 @@ const slack = (n) => (n < 4 ? 0 : n < 8 ? 1 : n < 12 ? 2 : n < 18 ? 3 : 4);
 const nums = (s) => s.replace(/\D/g, '');
 const near1 = (q, w) => q === w || (w.length > 3 && q.length > 3 && (dist(q, w, slack(w.length)) <= slack(w.length) || (q.length > 4 && sound(q) === sound(w)) || (q.length > 4 && w.startsWith(q))));
 
+// Titles and stage names: no word is filler-by-meaning ("The Matrix", "Prime"), and
+// sequel numbers have to agree, however they're written ("Rocky II", "rocky 2").
+const ROMAN = { ii: 'two', iii: 'three', iv: 'four', vi: 'six', vii: 'seven', viii: 'eight', ix: 'nine' };
+const COUNT = new Set([...Object.values(DIGIT), 'ten']);
+const titleWords = (s) => { const all = tokens(s).map((w) => ROMAN[w] || w), w = all.filter((x) => !FILLER.has(x)); return w.length ? w : all; };
+const count = (ws) => ws.filter((w) => COUNT.has(w) || /\d/.test(w)).sort().join();
+
 class Book {
-  constructor(rows, people) {
+  constructor(rows, people, title) {
+    this.words = title ? titleWords : words; this.core = title ? (ws) => ws : core; this.title = title;
+    const words_ = this.words, core_ = this.core;
     this.items = rows.map((r) => r.split('|')); this.names = this.items.map((x) => x[0].replace(/^./u, (ch) => ch.toUpperCase())); this.exact = new Map(); this.loose = new Map(); this.forms = [];
     const put = (m, k, i) => { if (k && !m.has(k)) m.set(k, i); };
     // Main names first, so another entry's nickname never steals them.
     for (const alt of [false, true]) this.items.forEach((x, i) => (alt ? x.slice(1) : x.slice(0, 1)).forEach((n) => {
-      const ws = words(n), c = core(ws), f = ws.join(''), b = c.join('');
+      const ws = words_(n), c = core_(ws), f = ws.join(''), b = c.join('');
       put(this.exact, f, i); put(this.loose, b, i); put(this.loose, c.slice().sort().join(' '), i);
-      this.forms.push({ i, c, b, s: sound(b), proper: new Set(words((n.match(/\p{Lu}[\p{L}’']+/gu) || []).join(' '))) });
+      this.forms.push({ i, c, b, s: sound(b), n: title ? count(c) : nums(b), proper: new Set(words_((n.match(/\p{Lu}[\p{L}’']+/gu) || []).join(' '))) });
     }));
-    if (people) this.items.forEach((x, i) => { const w = words(x[0]).at(-1) || ''; if (!this.loose.has(w)) { this.loose.set(w, i); this.forms.push({ i, c: [w], b: w, s: sound(w), proper: new Set([w]) }); } });
+    if (people) this.items.forEach((x, i) => { const w = words_(x[0]).at(-1) || ''; if (!this.loose.has(w)) { this.loose.set(w, i); this.forms.push({ i, c: [w], b: w, s: sound(w), n: '', proper: new Set([w]) }); } });
   }
   // → { i } for a match, { ask: [i, …] } when it could be several, or null
   find(raw) {
-    const ws = words(raw), c = core(ws), f = ws.join(''), b = c.join('');
-    if (!f || (ws.length === 1 && ws[0] !== 'prime' && GENERIC.has(ws[0]))) return null;
+    const ws = this.words(raw), c = this.core(ws), f = ws.join(''), b = c.join('');
+    if (!f || (!this.title && ws.length === 1 && ws[0] !== 'prime' && GENERIC.has(ws[0]))) return null;
     const hit = this.exact.get(f) ?? this.loose.get(b) ?? this.loose.get(c.slice().sort().join(' '));
     if (hit !== undefined) return { i: hit };
-    if (b.length < 3 || c.every((w) => KIND.has(w))) return null;
-    const best = new Map(), k = slack(b.length), sb = sound(b), n = nums(b), srt = c.slice().sort().join('');
+    if (b.length < 3 || (!this.title && c.every((w) => KIND.has(w)))) return null;
+    if (this.title && b.length > 3) {
+      // A real word from the name beats a typo of something else ("denzel" isn't Menzel).
+      const has = []; for (const o of this.forms) if (!has.includes(o.i) && o.n.includes(count(c)) && c.every((w) => o.c.includes(w))) { has.push(o.i); if (has.length > 40) break; }
+      if (has.length) { has.sort((x, y) => x - y); return has.length === 1 ? { i: has[0] } : { ask: has.slice(0, 3) }; }
+    }
+    const best = new Map(), k = slack(b.length), sb = sound(b), n = this.title ? count(c) : nums(b), srt = c.slice().sort().join('');
     for (const o of this.forms) {
-      if (nums(o.b) !== n) continue;
+      if (o.n !== n) continue;
       let d = dist(b, o.b, k);
       if (d > 1 && c.length > 1 && c.length === o.c.length) d = Math.min(d, dist(srt, o.c.slice().sort().join(''), k) + .2);
       if (d > 1 && sb.length > 3) { const ks = sb.length < 8 ? 1 : 2; const e = dist(sb, o.s, ks); if (e <= ks) d = Math.min(d, e + 1.1); }
@@ -83,21 +98,21 @@ class Book {
     // A lone everyday word ("bound", "construction") isn't enough to count.
     const telling = (o) => sig.some((q) => [...o.proper].some((w) => near1(q, w))) || sig.join('').length >= o.b.length * .45;
     const part = [], sig = c.filter((w) => w.length > 2 || /\d/.test(w));
-    if (sig.length && sig.join('').length > 3) for (const o of this.forms) if (!part.includes(o.i) && nums(o.b).includes(n) && sig.every((q) => o.c.some((w) => near1(q, w))) && telling(o)) { part.push(o.i); if (part.length > 12) break; }
+    if (sig.length && sig.join('').length > 3) for (const o of this.forms) if (!part.includes(o.i) && o.n.includes(n) && sig.every((q) => o.c.some((w) => near1(q, w))) && telling(o)) { part.push(o.i); if (part.length > 12) break; }
     part.sort((x, y) => x - y);
     return part.length === 1 ? { i: part[0] } : part.length ? { ask: part.slice(0, 3) } : null;
   }
 }
 const cache = new Map();
-const book = (key, make, people) => { if (!cache.has(key)) cache.set(key, new Book(make(), people)); return cache.get(key); };
+const book = (key, make, people, title) => { if (!cache.has(key)) cache.set(key, new Book(make(), people, title)); return cache.get(key); };
 // Famous answers score near 0, the most obscure near 1.
 const rarity = (i, n) => Math.pow(Math.log(1 + i) / Math.log(1 + Math.max(2, n)), 1.5);
 
-function named(id, { lvl, text, make, rows, test, what, slow, people }) {
+function named(id, { lvl, text, make, rows, test, what, slow, people, topic }) {
   // rows(...p) narrows the list; test explains a real name that misses the narrower ask.
-  const get = (p) => book(id + JSON.stringify(p), () => rows(...p), people);
+  const get = (p) => book(id + JSON.stringify(p), () => rows(...p), people, topic === 'pop');
   add(id, {
-    lvl, slow, make, text, kind: 'word', format: 'type a name', size: (p) => get(p).items.length, samples: (p) => get(p).names,
+    lvl, slow, make, text, topic, kind: 'word', format: 'type a name', size: (p) => get(p).items.length, samples: (p) => get(p).names,
     check(p, raw) {
       const b = get(p), m = b.find(raw);
       if (m?.ask) return { why: 'Did you mean one of these?', ask: m.ask.map((j) => b.names[j]) };
@@ -224,12 +239,47 @@ func('slope', {
   samples: ([k]) => ['x', 'x^2+x', 'sin(x)', 'e^x', 'tan(x)', 'x^3+x', 'x+1', 'x-4', 'arctan(x)', 'x+7', 'x cos(x)', 'x-x^2', 'sinh(x)', 'x+cos(x)'].map((s) => (k === 1 ? s : `${k}(${s})`)),
 });
 
+/* ---------- pop culture ---------- */
+const pop = (id, lvl, text, what, o = {}) => named(id, { lvl, text: () => text, what, rows: () => POP[id], topic: 'pop', ...o });
+const per = (id, lvl, text, what) => named(id, { lvl, make: (r) => [pick(r, Object.keys(POP[id]))], text, what, rows: (w) => POP[id][w], topic: 'pop' });
+pop('movie', 1, 'a movie', 'movies');
+pop('tv', 1, 'a TV show', 'shows');
+pop('singer', 1, 'a singer', 'singers', { people: true });
+pop('band', 1, 'a band or music group', 'bands');
+pop('actor', 1, 'a movie or TV actor', 'actors', { people: true });
+pop('game', 1, 'a video game', 'games');
+pop('pokemon', 1, 'a Pokémon', 'Pokémon');
+pop('disney', 1, 'a Disney or Pixar movie', 'movies');
+pop('hero', 1, 'a Marvel or DC character', 'characters');
+
+per('songs', 2, (w) => `a ${w} song`.replace(/^a (?=[AEIO])/, 'an '), 'songs for this one');
+per('cast', 2, (w) => `a movie with ${w} in it`, 'movies for this one');
+pop('pixar', 2, 'a Pixar movie', 'movies');
+pop('mcu', 2, 'a Marvel Cinematic Universe movie', 'movies');
+pop('sitcom', 2, 'a sitcom', 'sitcoms');
+pop('cartoon', 2, 'an animated TV show', 'shows');
+pop('anime', 2, 'an anime', 'anime');
+pop('rapper', 2, 'a rapper', 'rappers', { people: true });
+pop('boardgame', 2, 'a board game', 'board games');
+pop('restaurant', 2, 'a restaurant chain', 'chains');
+
+per('directed', 3, (w) => `a movie directed by ${w}`, 'movies for this one');
+pop('bestpicture', 3, 'a movie that won the Oscar for Best Picture', 'winners');
+pop('ghibli', 3, 'a Studio Ghibli movie', 'movies');
+pop('musical', 3, 'a stage or screen musical', 'musicals');
+pop('meme', 3, 'an internet meme', 'memes');
+pop('girlgroup', 3, 'a girl group', 'girl groups');
+pop('boyband', 3, 'a boy band', 'boy bands');
+pop('youtuber', 3, 'a YouTuber', 'YouTubers', { people: true });
+pop('console', 3, 'a video game console', 'consoles');
+
 /* ---------- public helpers ---------- */
 export const LEVELS = { easy: [1], medium: [2], hard: [3], mix: [1, 2, 3] };
+export const TOPICS = { both: ['math', 'pop'], math: ['math'], pop: ['pop'] };
 
-export function newPrompt(level, recent = [], rng = Math.random) {
-  const want = pick(rng, LEVELS[level] || LEVELS.mix);
-  let pool = Object.values(PROMPTS).filter((d) => d.lvl === want);
+export function newPrompt(level, recent = [], rng = Math.random, topic = 'both') {
+  const want = pick(rng, LEVELS[level] || LEVELS.mix), about = pick(rng, TOPICS[topic] || TOPICS.both);
+  let pool = Object.values(PROMPTS).filter((d) => d.lvl === want && d.topic === about);
   const fresh = pool.filter((d) => !recent.includes(d.id));
   if (fresh.length) pool = fresh;
   const d = pick(rng, pool);

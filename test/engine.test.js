@@ -5,7 +5,8 @@ import { suggest } from '../js/prompts.js';
 
 test('bot-heavy games always end with one winner', () => {
   for (const level of ['easy', 'medium', 'hard', 'mix']) for (let k = 0; k < 15; k++) {
-    let now = 0; const g = new Game({ code: 'TEST', hostId: 'h', now, settings: { level, hearts: 2 } });
+    const topic = ['both', 'math', 'pop'][k % 3];
+    let now = 0; const g = new Game({ code: 'TEST', hostId: 'h', now, settings: { level, topic, hearts: 2 } });
     g.join('h', 'Host', now); for (let i = 0; i < 3; i++) g.addBot(now);
     g.start(now);
     let steps = 0;
@@ -13,7 +14,7 @@ test('bot-heavy games always end with one winner', () => {
       now += 100; g.tick(now);
       if (g.S.phase === 'play' && g.S.turn === 'h' && Math.random() < .03) g.answer('h', suggest(g.S.prompt, new Set(g.S.used.map((u) => u.k)), 1)[0]?.raw, g.S.turnNo, now);
     }
-    assert.equal(g.S.phase, 'over', `${level} never ended`);
+    assert.equal(g.S.phase, 'over', `${topic} ${level} never ended`);
     assert.ok(g.S.winner);
     assert.ok(now < 40 * 60000, 'too long');
   }

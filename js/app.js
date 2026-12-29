@@ -3,7 +3,8 @@ import { Room, LOBBY, newCode, cleanCode } from './room.js';
 import { MAX_PLAYERS, PEARL } from './engine.js';
 import { promptText, promptInfo, check } from './prompts.js';
 import { Water } from './water.js';
-import { Puffer, avatar, LOOKS } from './puffer.js';
+import { Puffer } from './puffer.js';
+import { avatar, LOOKS } from './sprites.js';
 import { sfx, unlock, isMuted, setMuted } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -51,12 +52,12 @@ function ended(why) {
 }
 function sawRoom(m) {
   if (typeof m.code !== 'string' || cleanCode(m.code) !== m.code || m.code.length !== 4 || rooms.size > 200) return;
-  rooms.set(m.code, { code: m.code, n: m.n | 0, level: { easy: 'known', medium: 'niche', hard: 'obscure' }[m.level] || 'mixed', open: !!m.open, by: String(m.by || '').slice(0, 14), at: Date.now() }); drawRooms();
+  rooms.set(m.code, { code: m.code, n: m.n | 0, level: { easy: 'known', medium: 'niche', hard: 'obscure' }[m.level] || 'mixed', topic: { math: 'math', pop: 'pop culture' }[m.topic] || 'math and pop culture', open: !!m.open, by: String(m.by || '').slice(0, 14), at: Date.now() }); drawRooms();
 }
 function drawRooms() {
   for (const [k, r] of rooms) if (Date.now() - r.at > 9000) rooms.delete(k);
   const list = [...rooms.values()].sort((a, b) => b.open - a.open || b.n - a.n).slice(0, 8);
-  $('rooms').replaceChildren(...(list.length ? list.map((r) => el('li', {}, el('div', {}, el('strong', { textContent: `${r.by}’s room` }), `${r.n} of ${MAX_PLAYERS} players, ${r.level} prompts${r.open ? '' : ', game in progress'}`), el('button', { type: 'button', className: 'btn', textContent: r.open ? 'Join' : 'Watch', disabled: r.n >= MAX_PLAYERS, onclick: () => enter({ code: r.code }) })))
+  $('rooms').replaceChildren(...(list.length ? list.map((r) => el('li', {}, el('div', {}, el('strong', { textContent: `${r.by}’s room` }), `${r.n} of ${MAX_PLAYERS} players, ${r.level} ${r.topic}${r.open ? '' : ', game in progress'}`), el('button', { type: 'button', className: 'btn', textContent: r.open ? 'Join' : 'Watch', disabled: r.n >= MAX_PLAYERS, onclick: () => enter({ code: r.code }) })))
     : [el('li', { className: 'none', textContent: 'Nobody’s hosting in public right now. “Play now” opens a room others can find.' })]));
 }
 
@@ -70,7 +71,12 @@ document.querySelectorAll('[data-leave]').forEach((b) => (b.onclick = () => { ro
 
 /* ---------- lobby ---------- */
 const OPTIONS = [
-  ['level', 'Prompts', [['easy', 'Known'], ['medium', 'Niche'], ['hard', 'Obscure'], ['mix', 'Mix']], { easy: 'Theorems, mathematicians, curves, paradoxes', medium: 'Conjectures, inequalities, Fields medalists, things named after Euler', hard: 'Lemmas, axioms, topological spaces, sporadic groups', mix: 'All of it' }],
+  ['topic', 'Topic', [['both', 'Both'], ['math', 'Math'], ['pop', 'Pop culture']]],
+  ['level', 'Prompts', [['easy', 'Known'], ['medium', 'Niche'], ['hard', 'Obscure'], ['mix', 'Mix']], (s) => ({
+    math: { easy: 'Theorems, mathematicians, curves, paradoxes', medium: 'Conjectures, inequalities, Fields medalists, things named after Euler', hard: 'Lemmas, axioms, topological spaces, sporadic groups' },
+    pop: { easy: 'Movies, TV shows, singers, games, Pokémon', medium: 'Taylor Swift songs, Tom Hanks movies, sitcoms, anime', hard: 'Best Picture winners, Hitchcock movies, memes, girl groups' },
+    both: { easy: 'Theorems, mathematicians, movies, Pokémon', medium: 'Conjectures, Fields medalists, Taylor Swift songs, anime', hard: 'Lemmas, sporadic groups, Best Picture winners, memes' },
+  })[s.topic]?.[s.level] || 'All of it'],
   ['hearts', 'Hearts each', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']]],
   ['pace', 'Fuse', [['relaxed', 'Relaxed'], ['normal', 'Normal'], ['frantic', 'Frantic']]],
   ['public', 'Who can join', [[false, 'People with the code'], [true, 'Anyone']]],
@@ -82,7 +88,7 @@ function drawSettings() {
   $('settings').dataset.sig = sig;
   $('settings').replaceChildren(...opts.map(([k, title, vals, notes]) => el('fieldset', { disabled: !mine }, el('legend', { textContent: title }),
     el('div', { className: 'seg' }, ...vals.map(([v, label]) => el('label', {}, el('input', { type: 'radio', name: k, checked: S.settings[k] === v, onchange: () => room.game?.setSettings({ [k]: v }, room.now()) }), el('span', { textContent: label })))),
-    notes ? el('small', { textContent: notes[S.settings[k]] }) : null)));
+    notes ? el('small', { textContent: notes(S.settings) }) : null)));
   if (was && f) $('settings').querySelector(`input[name="${f}"]:checked`)?.focus();
 }
 function drawLobby() {
@@ -105,7 +111,7 @@ $('copy').onclick = async () => {
 };
 
 /* ---------- game ---------- */
-const HEART = '<svg viewBox="0 0 16 15"><path d="M8 14.5 1.4 8A4.2 4.2 0 0 1 8 2.4 4.2 4.2 0 0 1 14.6 8Z" fill="#e8432f"/></svg>';
+const HEART = '<svg viewBox="0 0 7 6" shape-rendering="crispEdges"><path d="M1 0h2v1h1v-1h2v1h1v2h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1v-2h1z" fill="#ff5a6e"/><path d="M1 1h1v1h-1z" fill="#fff"/></svg>';
 const mineNow = () => S?.phase === 'play' && S.turn === me;
 function place() {
   const i0 = Math.max(0, S.players.findIndex((p) => p.id === me)), n = S.players.length;
@@ -237,13 +243,16 @@ $('poke').onclick = () => { unlock(); if (hero.want > 0.9) { hero.pop(); sfx.boo
 const beat = () => room?.tick();
 try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),100)']))); w.onmessage = beat; w.onerror = () => setInterval(beat, 100); } catch { setInterval(beat, 100); }
 setInterval(() => {
-  if (room?.game && room.net && S?.settings.public) net.pub(LOBBY, { code: room.code, n: S.players.length, level: S.settings.level, open: S.phase === 'lobby' || S.phase === 'over', by: S.players.find((p) => p.id === S.hostId)?.name });
+  if (room?.game && room.net && S?.settings.public) net.pub(LOBBY, { code: room.code, n: S.players.length, level: S.settings.level, topic: S.settings.topic, open: S.phase === 'lobby' || S.phase === 'over', by: S.players.find((p) => p.id === S.hostId)?.name });
   if (!$('home').hidden) drawRooms();
 }, 2500);
 const netMsg = (on) => document.querySelectorAll('[data-net]').forEach((e) => (e.textContent = on || !room?.net ? '' : 'Reconnecting…'));
 net.watch.add(netMsg);
 addEventListener('pagehide', () => room?.stepAside());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) net.wake(); });
+// Keep the big fish on whole device pixels so its squares stay square.
+const fitFish = () => { const r = $('ring').getBoundingClientRect(), d = devicePixelRatio || 1; if (r.width) $('fishSpot').style.width = 112 * Math.max(1, Math.floor(Math.min(r.width, r.height) * 1.04 / 112 * d) / d) + 'px'; };
+new ResizeObserver(fitFish).observe($('ring'));
 const fit = () => document.documentElement.style.setProperty('--vh', (visualViewport?.height || innerHeight) + 'px');
 visualViewport?.addEventListener('resize', () => { fit(); if (!$('play').hidden) scrollTo(0, 0); }); fit();
 

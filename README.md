@@ -1,6 +1,6 @@
 # Pufferproof
 
-A multiplayer math party game, inspired by Krillion's Puffer Party. Name a theorem, pass the pufferfish, and don't be holding it when it pops. The more obscure the answer, the more it's worth.
+A multiplayer party game of math and pop culture, inspired by Krillion's Puffer Party. Name a theorem or a Pokémon, pass the pufferfish, and don't be holding it when it pops. The more obscure the answer, the more it's worth.
 
 **Play:** https://alex-zhekai-zhang.github.io/pufferproof/
 
@@ -21,3 +21,4 @@ A multiplayer math party game, inspired by Krillion's Puffer Party. Name a theor
 To refresh the answer lists:
 
     node tools/build-lists.mjs a.json && node tools/build-named-after.mjs b.json && node tools/pack-lists.mjs a.json b.json
+    node tools/build-pop.mjs pop.json && node tools/pack-pop.mjs pop.json

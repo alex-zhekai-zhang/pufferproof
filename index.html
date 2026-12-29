@@ -4,15 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Pufferproof</title>
-<meta name="description" content="A multiplayer math party game. Name a theorem and pass the pufferfish before it pops. The more niche your math, the better.">
+<meta name="description" content="A multiplayer party game of math and pop culture. Name a theorem or a Pokémon and pass the pufferfish before it pops. Obscure answers score more.">
 <meta property="og:title" content="Pufferproof">
-<meta property="og:description" content="Name a theorem and pass the pufferfish before it pops. The more niche your math, the better.">
-<meta name="theme-color" content="#86e0d2">
+<meta property="og:description" content="Name a theorem or a Pokémon and pass the pufferfish before it pops. Obscure answers score more.">
+<meta name="theme-color" content="#112252">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;800&family=Bagel+Fat+One&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=VT323&display=swap">
 <link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="js/pop.js">
+<link rel="modulepreload" href="js/lists.js">
 </head>
 <body>
 <canvas id="water" aria-hidden="true"></canvas>
@@ -20,7 +22,8 @@
 <main id="home" class="view">
   <div class="home-main">
     <h1 class="logo" aria-label="Pufferproof"><span>Puffer</span><span>proof</span></h1>
-    <p class="lede">Name a theorem, pass the fish, and don’t be holding it when it pops. The more niche your math, the better.</p>
+    <div class="panel">
+    <p class="lede">Name a theorem, a Taylor Swift song or a Pokémon, pass the fish, and don’t be holding it when it pops. The more obscure, the better.</p>
     <form id="entry" autocomplete="off">
       <label class="field"><span>Your name</span><input id="name" maxlength="14" autocomplete="nickname" spellcheck="false" enterkeyhint="done"></label>
       <div id="invite" class="invite" hidden>
@@ -39,12 +42,13 @@
       </div>
       <p id="homeMsg" class="msg" role="status"></p>
     </form>
-    <section class="rooms" id="roomsBox"><h2>Public rooms</h2><ul id="rooms"></ul></section>
+    </div>
+    <section class="rooms panel" id="roomsBox"><h2>Public rooms</h2><ul id="rooms"></ul></section>
   </div>
   <div class="home-fish">
-    <button type="button" id="poke" aria-label="Poke the pufferfish"><svg id="heroFish" viewBox="-200 -200 400 400" aria-hidden="true"></svg></button>
-    <ul class="rules">
-      <li>Everyone gets the same prompt, like “a theorem” or “a paradox”.</li>
+    <button type="button" id="poke" aria-label="Poke the pufferfish"><canvas id="heroFish" width="112" height="112" aria-hidden="true"></canvas></button>
+    <ul class="rules panel">
+      <li>Everyone gets the same prompt, like “a theorem” or “a Pixar movie”.</li>
       <li>On your turn, name one nobody has used. Close spellings count, and the fish moves on.</li>
       <li>The fuse is hidden and keeps burning. If it pops on you, you lose a heart.</li>
       <li>The more obscure your answer, the more it fills your pearl. A full pearl is an extra heart.</li>
@@ -55,13 +59,13 @@
 <main id="lobby" class="view" hidden>
   <header class="bar"><button class="link" data-leave>Leave room</button><span class="net" data-net></span></header>
   <div class="lobby-grid">
-    <section class="lobby-room">
+    <section class="lobby-room panel">
       <h1 id="lobbyTitle"></h1>
       <p class="bigcode" id="bigcode"></p>
       <button class="btn" id="copy">Copy invite link</button>
       <div id="settings" class="settings"></div>
     </section>
-    <section class="lobby-people">
+    <section class="lobby-people panel">
       <h2 id="count"></h2>
       <ul id="people"></ul>
       <div class="row"><button class="btn primary" id="start">Start game</button><button class="btn" id="addBot">Add a bot</button></div>
@@ -72,9 +76,9 @@
 
 <main id="play" class="view" hidden>
   <header class="bar"><button class="link" data-leave>Leave</button><span id="where"></span><span class="net" data-net></span><button class="link" id="mute" aria-pressed="false">Sound on</button></header>
-  <div class="prompt" id="promptBox"><h1 id="prompt"></h1><p id="sub"></p></div>
+  <div class="prompt panel" id="promptBox"><h1 id="prompt"></h1><p id="sub"></p></div>
   <div class="ring" id="ring">
-    <div id="fishSpot"><svg id="fish" viewBox="-200 -200 400 400" aria-hidden="true"></svg><output id="typed"></output></div>
+    <div id="fishSpot"><canvas id="fish" width="112" height="112" aria-hidden="true"></canvas><output id="typed"></output></div>
     <ul id="seats"></ul>
   </div>
   <div class="dock" id="dock">
